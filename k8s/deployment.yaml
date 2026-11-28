@@ -80,7 +80,11 @@ spec:
                   name: trains-service-secret
                   key: DB_PASSWORD
             - name: JAVA_TOOL_OPTIONS
-              value: "-XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0"
+              value: "-XX:MaxRAMPercentage=75.0 -XX:InitialRAMPercentage=40.0 -Djava.io.tmpdir=/tmp -Dserver.tomcat.basedir=/tmp/tomcat"
+            - name: SERVER_SHUTDOWN
+              value: graceful
+            - name: SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE
+              value: 45s
           resources:
             requests:
               cpu: "250m"
@@ -104,6 +108,13 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
