@@ -170,8 +170,9 @@ jobs:
             sleep 2
           done
           curl --fail --silent --show-error http://127.0.0.1:18080/actuator/health/liveness
-          docker stop --time 60 "$CONTAINER"
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$CONTAINER")" -eq 0
+          docker stop --timeout 60 "$CONTAINER"
+          test "$(docker inspect --format '{{.State.Status}}' "$CONTAINER")" = exited
+          docker logs "$CONTAINER" 2>&1 | grep -F 'Graceful shutdown complete'
       - name: Verify image has no HIGH or CRITICAL vulnerabilities
         if: always() && steps.trivy.outcome == 'failure'
         run: exit 1
