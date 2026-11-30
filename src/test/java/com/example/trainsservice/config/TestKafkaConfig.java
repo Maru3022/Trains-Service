@@ -39,7 +39,12 @@ public class TestKafkaConfig {
 
     @Bean
     @Primary
-    public ConcurrentKafkaListenerContainerFactory<String, String> sagaKafkaListenerContainerFactory() {
-        return mock(ConcurrentKafkaListenerContainerFactory.class);
+    public ConcurrentKafkaListenerContainerFactory<String, String> sagaKafkaListenerContainerFactory(
+            ConsumerFactory<String, String> sagaConsumerFactory) {
+        ConcurrentKafkaListenerContainerFactory<String, String> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(sagaConsumerFactory);
+        factory.setAutoStartup(false);
+        return factory;
     }
 }
