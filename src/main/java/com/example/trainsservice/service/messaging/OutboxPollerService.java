@@ -10,8 +10,10 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.concurrent.CompletableFuture;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -74,7 +76,7 @@ public class OutboxPollerService {
                         event.setStatus(OutboxEvent.Status.SENT);
                         event.setProcessedAt(LocalDateTime.now());
                         event.setErrorMessage(null);
-                        outboxEventRepository.save(event);
+                        persistAfterCommit(event);
                         log.info("Outbox event {} sent to topic {}", event.getId(), event.getTopic());
                         return;
                     }
@@ -91,7 +93,20 @@ public class OutboxPollerService {
                         log.warn("Outbox event {} failed send and will be retried (retryCount={})", event.getId(), retryCount);
                     }
                     event.setProcessedAt(LocalDateTime.now());
-                    outboxEventRepository.save(event);
+                    persistAfterCommit(event);
                 });
+    }
+
+    private void persistAfterCommit(OutboxEvent event) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    outboxEventRepository.save(event);
+                }
+            });
+        } else {
+            outboxEventRepository.save(event);
+        }
     }
 }

@@ -1,0 +1,19 @@
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	﻿2026-11-28T18:14:42.8289144Z ##[group]Run exit 1
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8289416Z ^[[36;1mexit 1^[[0m
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8321520Z shell: /usr/bin/bash -e {0}
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8321771Z env:
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8321953Z   JAVA_VERSION: 21
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8322194Z   IMAGE_NAME: ghcr.io/Maru3022/trains-service
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8322516Z   STAGING_NAMESPACE: trains-service-staging
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8322813Z   PRODUCTION_NAMESPACE: trains-service
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8323154Z   CODEQL_ACTION_JOB_RUN_UUID: ccf3f381-e184-4b41-b0ff-90b2a8f48fa7
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8323524Z   CODEQL_ACTION_FEATURE_MULTI_LANGUAGE: false
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8323819Z   CODEQL_ACTION_FEATURE_SANDWICH: false
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8324094Z   CODEQL_ACTION_FEATURE_SARIF_COMBINE: true
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8324387Z   CODEQL_ACTION_FEATURE_WILL_UPLOAD: true
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8324672Z   CODEQL_ACTION_VERSION: 4.39.5
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8325027Z   CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/main.yml:container-security
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8325467Z   CODEQL_WORKFLOW_STARTED_AT: 2026-11-28T18:13:44.217Z
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8326087Z   CODEQL_UPLOAD_SARIF_TRAINS_SERVICE_CONTAINER_IMAGE__TRIVY: CODEQL_UPLOAD_SARIF_TRAINS_SERVICE_CONTAINER_IMAGE__TRIVY
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8326605Z ##[endgroup]
+Container image security and runtime smoke test	Verify image has no HIGH or CRITICAL vulnerabilities	2026-11-28T18:14:42.8380153Z ##[error]Process completed with exit code 1.
