@@ -1,5 +1,4 @@
 FROM maven:3.9.16-eclipse-temurin-21-alpine@sha256:308cba8b638ed7e4658cea3f8399066219466211c805f6d5728c3c9c7614661b AS build
-RUN apk upgrade --no-cache
 WORKDIR /app
 
 COPY pom.xml ./
@@ -12,7 +11,7 @@ FROM eclipse-temurin:21-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d
 RUN apk upgrade --no-cache
 WORKDIR /app
 RUN addgroup -S spring && adduser -S spring -G spring
-COPY --from=build /app/target/*-exec.jar app.jar
+COPY --from=build /app/target/*.jar app.jar
 RUN chown spring:spring /app/app.jar
 USER spring
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
