@@ -22,7 +22,7 @@ class GlobalExceptionHandlerTest {
     void handleGeneralException_returns500() {
         Exception ex = new Exception("oops");
         ResponseEntity<String> resp = handler.handleGeneralException(ex);
-        assertEquals(500, resp.getStatusCodeValue());
+        assertEquals(500, resp.getStatusCode().value());
         assertEquals("An unexpected error occurred.", resp.getBody());
     }
 }
