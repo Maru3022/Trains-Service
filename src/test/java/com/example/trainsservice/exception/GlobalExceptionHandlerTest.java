@@ -14,7 +14,7 @@ class GlobalExceptionHandlerTest {
     void handleEntityNotFound_returns404() {
         EntityNotFoundException ex = new EntityNotFoundException("not found");
         ResponseEntity<String> resp = handler.handleEntityNotFoundException(ex);
-        assertEquals(404, resp.getStatusCodeValue());
+        assertEquals(404, resp.getStatusCode().value());
         assertEquals("not found", resp.getBody());
     }
 
