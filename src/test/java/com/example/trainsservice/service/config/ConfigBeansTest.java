@@ -2,7 +2,7 @@ package com.example.trainsservice.service.config;
 
 import com.example.trainsservice.config.SagaMessagingConfig;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 
 import static org.junit.jupiter.api.Assertions.*;
