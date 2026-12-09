@@ -5,6 +5,7 @@ WORKDIR /app
 RUN mvn clean package -DskipTests
 
 FROM eclipse-temurin:21-jre
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 spring && useradd --system --uid 10001 --gid 10001 spring
 COPY --chown=10001:10001 --from=build /app/target/*.jar app.jar
 USER 10001:10001
