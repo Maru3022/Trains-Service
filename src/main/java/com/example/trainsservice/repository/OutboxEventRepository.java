@@ -16,7 +16,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
     @Query("SELECT o FROM OutboxEvent o WHERE o.status = :status ORDER BY o.createdAt ASC")
     List<OutboxEvent> findByStatusOrderByCreatedAt(@Param("status") OutboxEvent.Status status);
 
-    @Query(value = "SELECT * FROM outbox_events WHERE status = 'PENDING' ORDER BY created_at ASC FOR UPDATE SKIP LOCKED LIMIT :batchSize", nativeQuery = true)
+    @Query(value = "SELECT * FROM outbox_events WHERE status = 'PENDING' ORDER BY created_at ASC LIMIT :batchSize FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<OutboxEvent> fetchNextPendingEventsForProcessing(@Param("batchSize") int batchSize);
 
     @Query("SELECT o FROM OutboxEvent o WHERE o.status = com.example.trainsservice.model.OutboxEvent.Status.PROCESSING AND o.processedAt < :cutoff")
