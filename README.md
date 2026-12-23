@@ -71,15 +71,17 @@ flowchart LR
 
 ## 🔌 API
 
-| Метод | Endpoint | Назначение |
+| Метод | Endpoint | Назначение / доступ |
 |---|---|---|
-| GET | /api/trains | Список тренировок |
-| GET | /api/trains/{id} | Тренировка по ID |
-| POST | /api/trains | Создать тренировку и запланировать событие |
-| DELETE | /api/trains/{id} | Удалить тренировку и запланировать событие |
-| GET | /api/v1/calculator/1rm?weight=&reps= | Рассчитать 1RM |
-| POST | /api/progress/log | Записать подход |
-| GET | /api/v1/stats/summary | Сводная статистика |
+| GET | `/api/v1/plans` | Список планов пользователя; требуется `X-User-Id` |
+| GET | `/api/v1/plans/{id}` | План по ID; требуется `X-User-Id` |
+| POST | `/api/v1/plans` | Создать план и запланировать событие; требуется `X-User-Id` |
+| DELETE | `/api/v1/plans/{id}` | Удалить план и запланировать событие; требуется `X-User-Id` |
+| GET | `/api/v1/calculator/1rm?weight=&reps=` | Рассчитать 1RM |
+| POST | `/api/v1/progress/log` | Записать подход; требуется `X-User-Id` |
+| GET | `/api/v1/stats/summary` | Сводная статистика; требуется `X-User-Id` |
+
+В user-scoped операциях сервис читает пользователя из заголовка `X-User-Id`. В общей схеме FitFlow этот заголовок формируется доверенным API Gateway после проверки JWT.
 
 Формула Эпли для оценки 1RM:
 
