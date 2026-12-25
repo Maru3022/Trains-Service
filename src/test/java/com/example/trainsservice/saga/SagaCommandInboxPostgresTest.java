@@ -29,7 +29,7 @@ class SagaCommandInboxPostgresTest {
 
     @Container
     static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer<>("postgres:16-alpine")
+            new PostgreSQLContainer("postgres:16-alpine")
                     .withDatabaseName("trains_test")
                     .withUsername("fitflow")
                     .withPassword("fitflow-test-placeholder");
