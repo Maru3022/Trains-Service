@@ -57,7 +57,7 @@ jobs:
           set +e
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "${{ github.workspace }}:/repo" -v "$RUNNER_TEMP:/output" \
-            zricethezav/gitleaks:v8.30.0 detect --source=/repo --log-opts=HEAD \
+            zricethezav/gitleaks:v8.30.0 detect --source=/repo  \
               --redact=100 --report-format=json --report-path=/output/gitleaks-report.json \
               --exit-code=1
           scan_status=$?
@@ -70,6 +70,7 @@ jobs:
 
   vulnerability-scan:
     name: Trivy source, dependency, and configuration scan
+    needs: codeql
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -77,12 +78,20 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Set up Java and restore Maven cache
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build dependency graph from the warmed Maven cache
+        run: ./mvnw -B -ntp -o -DskipTests package
       - name: Scan source, dependencies, secrets, and configuration
         shell: bash
         run: |
           set +e
-          docker run --rm -v "${{ github.workspace }}:/repo" -v "$RUNNER_TEMP:/output" \
-            aquasec/trivy:0.69.2 fs --scanners vuln,secret,misconfig \
+          docker run --rm -v "${{ github.workspace }}:/repo" -v "$RUNNER_TEMP:/output" -v "$HOME/.m2/repository:/root/.m2/repository:ro" \
+            aquasec/trivy:0.77.0 fs --offline-scan --scanners vuln,secret,misconfig \
               --severity CRITICAL,HIGH --exit-code 1 --format json \
               --output /output/trivy-results.json /repo
           scan_status=$?
