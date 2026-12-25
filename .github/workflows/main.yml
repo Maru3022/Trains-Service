@@ -97,6 +97,8 @@ jobs:
         run: |
           jwt_secret="$(openssl rand -hex 32)"
           gateway_secret="$(openssl rand -hex 32)"
+          gateway_secret="$(openssl rand -hex 32)"
+          jwt_secret="$(openssl rand -hex 32)"
           docker run --detach --name trains-service-smoke \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m \
