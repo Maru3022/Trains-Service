@@ -7,7 +7,7 @@
 [FitFlow overview](https://github.com/Maru3022/project-hub) · [GitHub Actions](https://github.com/Maru3022/Trains-Service/actions)
 
 ![Java 21](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.2-6DB33F?logo=springboot)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.10-6DB33F?logo=springboot)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql)
 ![Kafka](https://img.shields.io/badge/Kafka-Outbox-231F20?logo=apachekafka)
 ![Prometheus](https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus)
@@ -95,7 +95,7 @@ Swagger UI доступен на /swagger-ui.html, OpenAPI specification — н�
 
 | Слой | Технологии |
 |---|---|
-| Runtime | Java 21, Spring Boot 3.4.2 |
+| Runtime | Java 21, Spring Boot 4.0.10 |
 | Persistence | PostgreSQL, Flyway |
 | Messaging | Apache Kafka, Spring Kafka, Transactional Outbox |
 | Discovery | Netflix Eureka Client |
