@@ -81,6 +81,47 @@ jobs:
             target/site/jacoco/
           if-no-files-found: ignore
           retention-days: 7
+  container-smoke:
+    name: Read-only non-root container smoke test
+    if: github.event_name == 'pull_request'
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build bench image with in-memory H2 profile
+        run: docker build --build-arg MAVEN_PROFILE=bench -t trains-service:smoke .
+      - name: Run as non-root with read-only root filesystem
+        shell: bash
+        run: |
+          gateway_secret="$(openssl rand -hex 32)"
+          jwt_secret="$(openssl rand -hex 32)"
+          docker run --detach --name trains-service-smoke \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --user 10001:10001 \
+            --publish 18080:8080 \
+            --env SPRING_PROFILES_ACTIVE=bench \
+            --env SERVER_PORT=8080 \
+            --env SPRING_FLYWAY_ENABLED=false \
+            --env EUREKA_CLIENT_ENABLED=false \
+            --env SPRING_KAFKA_BOOTSTRAP_SERVERS= \
+            --env JWT_SECRET="$jwt_secret" \
+            --env INTERNAL_GATEWAY_SECRET="$gateway_secret" \
+            trains-service:smoke
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18080/actuator/health >/dev/null; then
+              echo "Read-only non-root container is healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs trains-service-smoke
+          exit 1
+      - name: Cleanup smoke container
+        if: always()
+        run: docker rm -f trains-service-smoke || true
   publish:
     name: Publish image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -20,7 +20,8 @@ spring:
       - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
       - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
   kafka:
-    bootstrap-servers: localhost:9092
+    # Keep the Kafka-dependent SagaMessagingConfig disabled for the broker-free bench profile.
+    bootstrap-servers: ""
 
 logging:
   level:
