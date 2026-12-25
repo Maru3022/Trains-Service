@@ -106,6 +106,7 @@ jobs:
             --env SERVER_PORT=8080 \
             --env SPRING_FLYWAY_ENABLED=false \
             --env EUREKA_CLIENT_ENABLED=false \
+            --env SPRING_KAFKA_BOOTSTRAP_SERVERS= \
             --env JWT_SECRET="$jwt_secret" \
             --env INTERNAL_GATEWAY_SECRET="$gateway_secret" \
             trains-service:smoke
