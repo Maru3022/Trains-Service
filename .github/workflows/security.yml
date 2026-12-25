@@ -57,7 +57,7 @@ jobs:
           set +e
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "${{ github.workspace }}:/repo" -v "$RUNNER_TEMP:/output" \
-            zricethezav/gitleaks:v8.30.0 detect --source=/repo  \
+            zricethezav/gitleaks:v8.30.0 detect --source=/repo --gitleaks-ignore-path=/repo/.gitleaksignore \
               --redact=100 --report-format=json --report-path=/output/gitleaks-report.json \
               --exit-code=1
           scan_status=$?
