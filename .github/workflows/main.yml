@@ -39,6 +39,12 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
+      - name: Verify Docker engine for mandatory PostgreSQL inbox tests
+        run: |
+          docker version
+          docker info
+          test -S /var/run/docker.sock
+          grep -Fx 'api.version=1.40' src/test/resources/docker-java.properties
       - name: Verify application
         run: ./mvnw -B -ntp -Dspring.profiles.active=test clean verify
       - name: Install kubectl
@@ -201,4 +207,3 @@ jobs:
           image="${IMAGE_NAME,,}@${{ inputs.image_digest }}"
           kubectl set image deployment/trains-service trains-service="$image" -n "$PRODUCTION_NAMESPACE"
           kubectl rollout status deployment/trains-service -n "$PRODUCTION_NAMESPACE" --timeout=300s
-

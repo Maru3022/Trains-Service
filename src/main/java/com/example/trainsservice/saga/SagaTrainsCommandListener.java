@@ -11,6 +11,8 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -28,15 +30,23 @@ public class SagaTrainsCommandListener {
     private final TrainRepository trainRepository;
     private final OutboxEventService outboxEventService;
     private final ObjectMapper objectMapper;
+    private final SagaCommandInbox commandInbox;
 
     @KafkaListener(topics = "saga-trains-command", containerFactory = "sagaKafkaListenerContainerFactory",
             groupId = "trains-service-saga")
     @Transactional
     public void onCommand(SagaCommandEvent event, Acknowledgment acknowledgment) {
         log.info("Received saga-trains-command: sagaId={}, status={}", event.getSagaId(), event.getStatus());
+        SagaCommandInbox.Claim claim = commandInbox.claim(event, STEP);
+        if (claim.duplicate()) {
+            publishStoredResponse(event.getSagaId(), claim.responsePayload());
+            acknowledgeAfterCommit(acknowledgment);
+            return;
+        }
 
         if ("ROLLBACK".equals(event.getStatus())) {
-            handleRollback(event);
+            handleRollback(event, claim.temporal());
+            acknowledgeAfterCommit(acknowledgment);
             return;
         }
 
@@ -48,13 +58,12 @@ public class SagaTrainsCommandListener {
         String userId = data != null ? String.valueOf(data.get("userId")) : null;
         if (userId == null || "null".equals(userId)) {
             publishResponse(event, "FAILED", Map.of("reason", "userId missing in payload"));
-            if (acknowledgment != null) {
-                acknowledgment.acknowledge();
-            }
+            acknowledgeAfterCommit(acknowledgment);
             return;
         }
 
         Optional<Train> existing = trainRepository.findByUserIdAndCategory(userId, PERSONAL_CABINET);
+        boolean created = existing.isEmpty();
         Train cabinet = existing.orElseGet(() -> {
             Train t = new Train();
             t.setUserId(userId);
@@ -66,23 +75,35 @@ public class SagaTrainsCommandListener {
 
         Map<String, Object> responseData = new HashMap<>();
         responseData.put("trainId", cabinet.getId());
+        responseData.put("created", created);
         publishResponse(event, "SUCCESS", responseData);
-        if (acknowledgment != null) {
-            acknowledgment.acknowledge();
-        }
+        acknowledgeAfterCommit(acknowledgment);
     }
 
-    private void handleRollback(SagaCommandEvent event) {
+    private void handleRollback(SagaCommandEvent event, boolean temporal) {
         Map<String, Object> data = event.getData();
         Object trainIdRaw = data != null ? data.get("trainId") : null;
-        if (trainIdRaw != null) {
-            try {
-                Long trainId = Long.valueOf(trainIdRaw.toString());
-                trainRepository.deleteById(trainId);
-                log.info("Personal cabinet {} deleted as compensation for saga {}", trainId, event.getSagaId());
-            } catch (Exception e) {
-                log.warn("Could not delete cabinet for rollback of saga {}: {}", event.getSagaId(), e.getMessage());
+        if (temporal) {
+            String executedResponse = commandInbox.findResponse(
+                    event.getSagaId() + ":" + STEP + ":EXECUTE");
+            if (executedResponse != null) {
+                try {
+                    SagaResponseEvent response = objectMapper.readValue(executedResponse, SagaResponseEvent.class);
+                    Map<String, Object> result = response.getData();
+                    Object created = result == null ? null : result.get("created");
+                    trainIdRaw = result == null || !Boolean.TRUE.equals(created)
+                            ? null : result.get("trainId");
+                } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                    throw new IllegalStateException("Stored TRAINING outcome is invalid", e);
+                }
+            } else {
+                trainIdRaw = null;
             }
+        }
+        if (trainIdRaw != null) {
+            Long trainId = Long.valueOf(trainIdRaw.toString());
+            trainRepository.deleteById(trainId);
+            log.info("Personal cabinet {} deleted as compensation for saga {}", trainId, event.getSagaId());
         }
         publishResponse(event, "ROLLBACK_DONE", null);
     }
@@ -95,17 +116,49 @@ public class SagaTrainsCommandListener {
             response.setStep(STEP);
             response.setStatus(status);
             response.setData(data);
+            response.setCommandId(command.getCommandId());
+            response.setOperation(command.getOperation());
+            response.setEventVersion(command.getEventVersion());
+            response.setErrorCode("FAILED".equals(status) ? "COMMAND_REJECTED" : null);
 
-            OutboxEvent outboxEvent = new OutboxEvent();
-            outboxEvent.setAggregateType("saga-response");
-            outboxEvent.setAggregateId(command.getSagaId());
-            outboxEvent.setEventType("SAGA_RESPONSE");
-            outboxEvent.setTopic("saga-trains-response");
-            outboxEvent.setKey(command.getSagaId());
-            outboxEvent.setPayload(objectMapper.writeValueAsString(response));
-            outboxEventService.saveEvent(outboxEvent);
+            String payload = objectMapper.writeValueAsString(response);
+            persistResponse(command.getSagaId(), payload);
+            if (command.getCommandId() != null) {
+                commandInbox.complete(command.getCommandId(), payload);
+            }
         } catch (Exception e) {
-            log.error("Failed to publish saga-trains-response: {}", e.getMessage(), e);
+            throw new IllegalStateException("Failed to persist saga-trains-response", e);
         }
+    }
+
+    private void publishStoredResponse(String sagaId, String payload) {
+        persistResponse(sagaId, payload);
+    }
+
+    private void persistResponse(String sagaId, String payload) {
+        OutboxEvent outboxEvent = new OutboxEvent();
+        outboxEvent.setAggregateType("saga-response");
+        outboxEvent.setAggregateId(sagaId);
+        outboxEvent.setEventType("SAGA_RESPONSE");
+        outboxEvent.setTopic("saga-trains-response");
+        outboxEvent.setKey(sagaId);
+        outboxEvent.setPayload(payload);
+        outboxEventService.saveEvent(outboxEvent);
+    }
+
+    private void acknowledgeAfterCommit(Acknowledgment acknowledgment) {
+        if (acknowledgment == null) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            acknowledgment.acknowledge();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                acknowledgment.acknowledge();
+            }
+        });
     }
 }
