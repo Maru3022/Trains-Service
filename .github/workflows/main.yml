@@ -95,6 +95,8 @@ jobs:
       - name: Run as non-root with read-only root filesystem
         shell: bash
         run: |
+          jwt_secret="$(openssl rand -hex 32)"
+          gateway_secret="$(openssl rand -hex 32)"
           docker run --detach --name trains-service-smoke \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=64m \
@@ -104,8 +106,8 @@ jobs:
             --env SERVER_PORT=8080 \
             --env SPRING_FLYWAY_ENABLED=false \
             --env EUREKA_CLIENT_ENABLED=false \
-            --env JWT_SECRET=ci-test-jwt-secret-with-at-least-32-bytes \
-            --env INTERNAL_GATEWAY_SECRET=ci-test-gateway-secret \
+            --env JWT_SECRET="$jwt_secret" \
+            --env INTERNAL_GATEWAY_SECRET="$gateway_secret" \
             trains-service:smoke
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:18080/actuator/health >/dev/null; then
