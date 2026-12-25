@@ -85,7 +85,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build dependency graph from the warmed Maven cache
-        run: ./mvnw -B -ntp -o -DskipTests package
+        run: mvn -B -ntp -o -DskipTests package
       - name: Scan source, dependencies, secrets, and configuration
         shell: bash
         run: |
