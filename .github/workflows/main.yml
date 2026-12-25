@@ -95,8 +95,6 @@ jobs:
       - name: Run as non-root with read-only root filesystem
         shell: bash
         run: |
-          jwt_secret="$(openssl rand -hex 32)"
-          gateway_secret="$(openssl rand -hex 32)"
           gateway_secret="$(openssl rand -hex 32)"
           jwt_secret="$(openssl rand -hex 32)"
           docker run --detach --name trains-service-smoke \
