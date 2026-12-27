@@ -5,7 +5,8 @@ COPY pom.xml ./
 RUN mvn -B -ntp dependency:go-offline
 
 COPY src/ src/
-RUN mvn -B -ntp clean package -DskipTests
+ARG MAVEN_PROFILE
+RUN if [ -n "$MAVEN_PROFILE" ]; then mvn -B -ntp -P"$MAVEN_PROFILE" clean package -DskipTests; else mvn -B -ntp clean package -DskipTests; fi
 
 FROM eclipse-temurin:21-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 RUN apk upgrade --no-cache
