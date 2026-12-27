@@ -1,14 +1,18 @@
-FROM maven:3.9.6-eclipse-temurin-21 AS build
-COPY pom.xml /app/pom.xml
-COPY src /app/src
+FROM maven:3.9.6-eclipse-temurin-21-alpine@sha256:308cba8b638ed7e4658cea3f8399066219466211c805f6d5728c3c9c7614661b AS build
 WORKDIR /app
+
+COPY pom.xml ./
+RUN mvn -B -ntp dependency:go-offline
+
+COPY src/ src/
 ARG MAVEN_PROFILE
 RUN if [ -n "$MAVEN_PROFILE" ]; then mvn -B -ntp -P"$MAVEN_PROFILE" clean package -DskipTests; else mvn -B -ntp clean package -DskipTests; fi
 
-FROM eclipse-temurin:21-jre
-RUN groupadd --system --gid 10001 spring && useradd --system --uid 10001 --gid 10001 spring
-COPY --chown=10001:10001 --from=build /app/target/*.jar app.jar
-USER 10001:10001
-ENV JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=/tmp -Dserver.tomcat.basedir=/tmp/tomcat"
-EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "/app.jar"]
+FROM eclipse-temurin:21-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+RUN apk upgrade --no-cache
+WORKDIR /app
+RUN addgroup -S spring && adduser -S spring -G spring
+COPY --from=build /app/target/*-exec.jar app.jar
+RUN chown spring:spring /app/app.jar
+USER spring
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
