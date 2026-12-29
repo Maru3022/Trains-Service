@@ -20,7 +20,7 @@ public class SagaCommandInboxEntry {
     @Column(name = "command_id", length = 255)
     private String commandId;
 
-    @Column(name = "request_hash", nullable = false, length = 64)
+    @Column(name = "request_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String requestHash;
 
     @Column(nullable = false, length = 16)
