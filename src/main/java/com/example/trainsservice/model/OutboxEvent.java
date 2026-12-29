@@ -46,7 +46,7 @@ public class OutboxEvent {
     private String payload;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 50)
     private Status status;
 
     @Column(name = "retry_count", nullable = false)
