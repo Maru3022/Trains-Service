@@ -177,3 +177,14 @@ Prometheus — localhost:9090, Grafana — localhost:3000.
 ---
 
 <p align="center"><sub>Trains Service · записи → события → показатели прогресса</sub></p>
+
+
+## Текущая конфигурация сборки
+
+| Параметр | Версия в текущем `main` |
+|---|---|
+| Java | 21 |
+| Spring Boot | 4.1.4 |
+| Spring Cloud | 2025.1.5 |
+
+Источник истины для этих значений — `pom.xml` текущей ветки. Интеграционный runtime FitFlow может закреплять отдельный проверенный commit сервиса в `fitflow-local/runtime-manifest.json`; такой pin не меняет версию default branch этого репозитория.
