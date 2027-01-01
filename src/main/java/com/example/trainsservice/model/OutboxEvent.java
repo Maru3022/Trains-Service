@@ -10,6 +10,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "outbox_events", indexes = {
         @Index(name = "idx_outbox_events_status_created_at", columnList = "status, created_at"),
+        @Index(name = "idx_outbox_events_status_next_attempt", columnList = "status, next_attempt_at, created_at"),
         @Index(name = "idx_outbox_events_aggregate_id", columnList = "aggregate_id")
 })
 @Getter
@@ -61,25 +62,18 @@ public class OutboxEvent {
     @Column(name = "processed_at")
     private LocalDateTime processedAt;
 
+    @Column(name = "next_attempt_at")
+    private LocalDateTime nextAttemptAt;
+
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
 
     @PrePersist
     public void prePersist() {
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
-        if (createdAt == null) {
-            createdAt = LocalDateTime.now();
-        }
-        if (status == null) {
-            status = Status.PENDING;
-        }
-        if (retryCount == null) {
-            retryCount = 0;
-        }
-        if (maxRetries == null) {
-            maxRetries = 3;
-        }
+        if (id == null) id = UUID.randomUUID();
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (status == null) status = Status.PENDING;
+        if (retryCount == null) retryCount = 0;
+        if (maxRetries == null) maxRetries = 3;
     }
 }
