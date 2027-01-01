@@ -9,6 +9,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.apache.kafka.clients.producer.ProducerRecord;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -33,16 +34,9 @@ class OutboxPollerServiceAdditionalTest {
 
     @Test
     void publishToKafka_success_setsSent() {
-        OutboxEvent event = new OutboxEvent();
-        event.setId(UUID.randomUUID());
-        event.setTopic("topic");
-        event.setKey("key");
-        event.setPayload("payload");
-        event.setRetryCount(0);
-        event.setMaxRetries(3);
-
+        OutboxEvent event = event(0, 3);
         when(outboxEventRepository.findStuckProcessingEvents(ArgumentMatchers.any())).thenReturn(Collections.emptyList());
-        when(outboxEventRepository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of(event));
+        when(outboxEventRepository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(event));
         when(outboxEventRepository.markProcessing(ArgumentMatchers.anyList(), ArgumentMatchers.any())).thenReturn(1);
         when(kafkaTemplate.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
         when(outboxEventRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -51,71 +45,97 @@ class OutboxPollerServiceAdditionalTest {
 
         verify(outboxEventRepository, atLeastOnce()).save(any());
         assertEquals(OutboxEvent.Status.SENT, event.getStatus());
+        assertNull(event.getNextAttemptAt());
     }
 
     @Test
-    void publishToKafka_failure_retriesAndSetsPending() {
-        OutboxEvent event = new OutboxEvent();
-        event.setId(UUID.randomUUID());
-        event.setTopic("topic");
-        event.setKey("key");
-        event.setPayload("payload");
-        event.setRetryCount(0);
-        event.setMaxRetries(3);
-
+    void publishToKafka_failure_schedulesBackoffRetry() {
+        OutboxEvent event = event(0, 3);
         when(outboxEventRepository.findStuckProcessingEvents(ArgumentMatchers.any())).thenReturn(Collections.emptyList());
-        when(outboxEventRepository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of(event));
+        when(outboxEventRepository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(event));
         when(outboxEventRepository.markProcessing(ArgumentMatchers.anyList(), ArgumentMatchers.any())).thenReturn(1);
-        when(kafkaTemplate.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.failedFuture(new RuntimeException("boom")));
+        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new RuntimeException("broker unavailable")));
         when(outboxEventRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         outboxPollerService.pollOutbox();
 
-        verify(outboxEventRepository, atLeastOnce()).save(any());
         assertEquals(OutboxEvent.Status.PENDING, event.getStatus());
-        assertNotNull(event.getErrorMessage());
-        assertNotNull(event.getProcessedAt());
+        assertEquals(1, event.getRetryCount());
+        assertNotNull(event.getNextAttemptAt());
+        assertNull(event.getProcessedAt());
+        assertTrue(event.getErrorMessage().contains("broker unavailable"));
+        verify(kafkaTemplate, never()).send(any(ProducerRecord.class));
     }
 
     @Test
-    void publishToKafka_failure_reachesDeadLetter() {
-        OutboxEvent event = new OutboxEvent();
-        event.setId(UUID.randomUUID());
-        event.setTopic("topic");
-        event.setKey("key");
-        event.setPayload("payload");
-        event.setRetryCount(2);
-        event.setMaxRetries(3);
-
+    void exhaustedRetriesPublishToKafkaDeadLetterTopic() {
+        OutboxEvent event = event(2, 3);
         when(outboxEventRepository.findStuckProcessingEvents(ArgumentMatchers.any())).thenReturn(Collections.emptyList());
-        when(outboxEventRepository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of(event));
+        when(outboxEventRepository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(event));
         when(outboxEventRepository.markProcessing(ArgumentMatchers.anyList(), ArgumentMatchers.any())).thenReturn(1);
-        when(kafkaTemplate.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.failedFuture(new RuntimeException("boom")));
+        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new RuntimeException("broker unavailable")));
+        doReturn(CompletableFuture.completedFuture(null)).when(kafkaTemplate).send(any(ProducerRecord.class));
         when(outboxEventRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         outboxPollerService.pollOutbox();
 
-        verify(outboxEventRepository, atLeastOnce()).save(any());
         assertEquals(OutboxEvent.Status.DEAD_LETTER, event.getStatus());
+        assertEquals(3, event.getRetryCount());
+        assertNotNull(event.getProcessedAt());
+        assertNull(event.getNextAttemptAt());
+        verify(kafkaTemplate).send(any(ProducerRecord.class));
     }
 
     @Test
-    void resetStuckProcessingEvents_resetsFieldsAndSaves() {
-        OutboxEvent stuck = new OutboxEvent();
-        stuck.setId(UUID.randomUUID());
+    void failedDeadLetterPublishRemainsPendingAndDoesNotResendOriginalEvent() {
+        OutboxEvent event = event(3, 3);
+        when(outboxEventRepository.findStuckProcessingEvents(ArgumentMatchers.any())).thenReturn(Collections.emptyList());
+        when(outboxEventRepository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(event));
+        when(outboxEventRepository.markProcessing(ArgumentMatchers.anyList(), ArgumentMatchers.any())).thenReturn(1);
+        doReturn(CompletableFuture.failedFuture(new RuntimeException("dlt unavailable")))
+                .when(kafkaTemplate).send(any(ProducerRecord.class));
+        when(outboxEventRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        outboxPollerService.pollOutbox();
+
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), anyString());
+        assertEquals(OutboxEvent.Status.PENDING, event.getStatus());
+        assertEquals(3, event.getRetryCount());
+        assertNotNull(event.getNextAttemptAt());
+        assertNull(event.getProcessedAt());
+        assertTrue(event.getErrorMessage().contains("dlt unavailable"));
+    }
+
+    @Test
+    void resetStuckProcessingEvents_resetsFieldsAndMakesEventImmediatelyDue() {
+        OutboxEvent stuck = event(1, 3);
         stuck.setStatus(OutboxEvent.Status.PROCESSING);
         stuck.setProcessedAt(LocalDateTime.now().minusHours(1));
         stuck.setErrorMessage("err");
 
         when(outboxEventRepository.findStuckProcessingEvents(ArgumentMatchers.any())).thenReturn(List.of(stuck));
-        when(outboxEventRepository.fetchNextPendingEventsForProcessing(50)).thenReturn(Collections.emptyList());
+        when(outboxEventRepository.fetchNextPendingEventsForProcessing(10)).thenReturn(Collections.emptyList());
         when(outboxEventRepository.saveAll(any())).thenReturn(List.of(stuck));
 
         outboxPollerService.pollOutbox();
 
         assertEquals(OutboxEvent.Status.PENDING, stuck.getStatus());
         assertNull(stuck.getProcessedAt());
-        assertNull(stuck.getErrorMessage());
+        assertNotNull(stuck.getNextAttemptAt());
         verify(outboxEventRepository).saveAll(any());
+    }
+
+    private OutboxEvent event(int retryCount, int maxRetries) {
+        OutboxEvent event = new OutboxEvent();
+        event.setId(UUID.randomUUID());
+        event.setTopic("topic");
+        event.setKey("key");
+        event.setPayload("payload");
+        event.setStatus(OutboxEvent.Status.PENDING);
+        event.setRetryCount(retryCount);
+        event.setMaxRetries(maxRetries);
+        return event;
     }
 }
