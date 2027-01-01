@@ -33,28 +33,31 @@ class OutboxPollerServiceTest {
 
     @Test
     void pollOutbox_noEvents_noPublish() {
-        when(repository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of());
+        when(repository.findStuckProcessingEvents(any())).thenReturn(List.of());
+        when(repository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of());
         poller.pollOutbox();
-        verify(repository).fetchNextPendingEventsForProcessing(50);
+        verify(repository).fetchNextPendingEventsForProcessing(10);
         verifyNoMoreInteractions(kafkaTemplate);
     }
 
     @Test
     void pollOutbox_withEvent_publishesAndSaves() {
-        OutboxEvent e = new OutboxEvent();
-        e.setId(UUID.randomUUID());
-        e.setTopic("topic");
-        e.setKey("k");
-        e.setPayload("p");
-        e.setMaxRetries(3);
+        OutboxEvent event = new OutboxEvent();
+        event.setId(UUID.randomUUID());
+        event.setTopic("topic");
+        event.setKey("k");
+        event.setPayload("p");
+        event.setRetryCount(0);
+        event.setMaxRetries(3);
 
-        when(repository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of(e));
+        when(repository.findStuckProcessingEvents(any())).thenReturn(List.of());
+        when(repository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(event));
         when(repository.markProcessing(any(), any(LocalDateTime.class))).thenReturn(1);
-        when(kafkaTemplate.send(anyString(), anyString(), anyString())).thenReturn((CompletableFuture) CompletableFuture.completedFuture(null));
+        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.completedFuture(null));
 
         poller.pollOutbox();
 
-        // ensure publish attempted and save called (via whenComplete path)
         verify(kafkaTemplate).send("topic", "k", "p");
         verify(repository, atLeastOnce()).save(any(OutboxEvent.class));
     }

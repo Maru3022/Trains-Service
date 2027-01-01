@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-
 import org.springframework.kafka.core.KafkaTemplate;
+import org.apache.kafka.clients.producer.ProducerRecord;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -37,86 +37,73 @@ class OutboxPollerServicePublishTest {
 
     @Test
     void publishToKafka_success_marksSent() {
-        OutboxEvent event = new OutboxEvent();
-        event.setId(UUID.randomUUID());
-        event.setTopic("topic");
-        event.setKey("key");
-        event.setPayload("payload");
-        event.setMaxRetries(3);
+        OutboxEvent event = event("key", "payload", 0);
 
         when(repository.findStuckProcessingEvents(any())).thenReturn(Collections.emptyList());
-        when(repository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of(event));
+        when(repository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(event));
         when(kafkaTemplate.send(eq("topic"), eq("key"), eq("payload")))
                 .thenReturn(CompletableFuture.completedFuture(null));
 
         service.pollOutbox();
 
-        ArgumentCaptor<OutboxEvent> cap = ArgumentCaptor.forClass(OutboxEvent.class);
-        verify(repository, atLeastOnce()).save(cap.capture());
-        OutboxEvent saved = cap.getValue();
+        ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(repository, atLeastOnce()).save(captor.capture());
+        OutboxEvent saved = captor.getValue();
         assertEquals(OutboxEvent.Status.SENT, saved.getStatus());
         assertNotNull(saved.getProcessedAt());
+        assertNull(saved.getNextAttemptAt());
     }
 
     @Test
-    void publishToKafka_failure_retriesAndDeadLetter() {
-        OutboxEvent event1 = new OutboxEvent();
-        event1.setId(UUID.randomUUID());
-        event1.setTopic("topic");
-        event1.setKey("k1");
-        event1.setPayload("p1");
-        event1.setRetryCount(0);
-        event1.setMaxRetries(3);
-
-        OutboxEvent event2 = new OutboxEvent();
-        event2.setId(UUID.randomUUID());
-        event2.setTopic("topic");
-        event2.setKey("k2");
-        event2.setPayload("p2");
-        event2.setRetryCount(2);
-        event2.setMaxRetries(3);
+    void publishFailureRetriesAndExhaustedEventIsSentToDlt() {
+        OutboxEvent retryable = event("k1", "p1", 0);
+        OutboxEvent exhausted = event("k2", "p2", 2);
 
         when(repository.findStuckProcessingEvents(any())).thenReturn(Collections.emptyList());
-        when(repository.fetchNextPendingEventsForProcessing(50)).thenReturn(List.of(event1, event2));
-
-        CompletableFuture<Object> failed = new CompletableFuture<>();
-        failed.completeExceptionally(new RuntimeException("boom"));
-
-        when(kafkaTemplate.send(anyString(), anyString(), anyString())).thenReturn((CompletableFuture) failed);
+        when(repository.fetchNextPendingEventsForProcessing(10)).thenReturn(List.of(retryable, exhausted));
+        when(kafkaTemplate.send(anyString(), anyString(), anyString()))
+                .thenReturn(CompletableFuture.failedFuture(new RuntimeException("broker unavailable")));
+        doReturn(CompletableFuture.completedFuture(null)).when(kafkaTemplate).send(any(ProducerRecord.class));
 
         service.pollOutbox();
 
-        ArgumentCaptor<OutboxEvent> cap = ArgumentCaptor.forClass(OutboxEvent.class);
-        verify(repository, atLeast(2)).save(cap.capture());
-        List<OutboxEvent> saved = cap.getAllValues();
-
-        // one should be retried (PENDING) and one moved to DEAD_LETTER
-        boolean hasPending = saved.stream().anyMatch(e -> e.getStatus() == OutboxEvent.Status.PENDING && e.getRetryCount() == 1);
-        boolean hasDead = saved.stream().anyMatch(e -> e.getStatus() == OutboxEvent.Status.DEAD_LETTER && e.getRetryCount() != null && e.getRetryCount() >= e.getMaxRetries());
-        assertTrue(hasPending);
-        assertTrue(hasDead);
+        assertEquals(OutboxEvent.Status.PENDING, retryable.getStatus());
+        assertEquals(1, retryable.getRetryCount());
+        assertNotNull(retryable.getNextAttemptAt());
+        assertEquals(OutboxEvent.Status.DEAD_LETTER, exhausted.getStatus());
+        assertEquals(3, exhausted.getRetryCount());
+        verify(kafkaTemplate).send(any(ProducerRecord.class));
     }
 
     @Test
     void resetStuckProcessingEvents_resetsBackToPending() {
-        OutboxEvent stuck = new OutboxEvent();
-        stuck.setId(UUID.randomUUID());
+        OutboxEvent stuck = event("k", "p", 0);
         stuck.setStatus(OutboxEvent.Status.PROCESSING);
         stuck.setProcessedAt(LocalDateTime.now().minusMinutes(10));
         stuck.setErrorMessage("err");
 
         when(repository.findStuckProcessingEvents(any())).thenReturn(List.of(stuck));
-        when(repository.fetchNextPendingEventsForProcessing(50)).thenReturn(Collections.emptyList());
+        when(repository.fetchNextPendingEventsForProcessing(10)).thenReturn(Collections.emptyList());
 
         service.pollOutbox();
 
-        ArgumentCaptor<List<OutboxEvent>> cap = ArgumentCaptor.forClass(List.class);
-        verify(repository).saveAll(cap.capture());
-        List<OutboxEvent> saved = cap.getValue();
-        assertEquals(1, saved.size());
-        OutboxEvent reset = saved.get(0);
+        ArgumentCaptor<List<OutboxEvent>> captor = ArgumentCaptor.forClass(List.class);
+        verify(repository).saveAll(captor.capture());
+        OutboxEvent reset = captor.getValue().get(0);
         assertEquals(OutboxEvent.Status.PENDING, reset.getStatus());
         assertNull(reset.getProcessedAt());
-        assertNull(reset.getErrorMessage());
+        assertNotNull(reset.getNextAttemptAt());
+    }
+
+    private OutboxEvent event(String key, String payload, int retryCount) {
+        OutboxEvent event = new OutboxEvent();
+        event.setId(UUID.randomUUID());
+        event.setTopic("topic");
+        event.setKey(key);
+        event.setPayload(payload);
+        event.setRetryCount(retryCount);
+        event.setMaxRetries(3);
+        event.setStatus(OutboxEvent.Status.PENDING);
+        return event;
     }
 }
